@@ -145,15 +145,22 @@ export const getConversations = async (req: Request, res: Response) => {
       return res.status(401).json({ error: 'User not authenticated' });
     }
 
+    // 先获取用户作为成员的群组会话ID
+    const groupMemberships = await GroupMember.findAll({
+      where: {
+        userId,
+        memberType: 'human'
+      },
+      attributes: ['conversationId']
+    });
+    
+    const groupConversationIds = groupMemberships.map(gm => gm.conversationId);
+
     const conversations = await Conversation.findAll({
       where: {
         [Op.or]: [
           { userId },
-          {
-            id: {
-              [Op.in]: sequelize.literal(`(SELECT conversationId FROM GroupMembers WHERE userId = ${userId} AND memberType = 'human')`)
-            }
-          }
+          ...(groupConversationIds.length > 0 ? [{ id: { [Op.in]: groupConversationIds } }] : [])
         ]
       },
       include: [
